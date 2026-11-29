@@ -10,6 +10,7 @@ const MODULOS: Modulo[] = [
   { href: "/portal/insumos", label: "Insumos" },
   { href: "/portal/costos", label: "Costos" },
   { href: "/portal/ventas", label: "Ventas y puntos de venta" },
+  { href: "/portal/clientes", label: "Clientes" },
   { href: "/portal/eventos", label: "Eventos" },
   { href: "/portal/gastos", label: "Gastos" },
   { href: "/portal/utilidades", label: "Utilidades y reparto" },

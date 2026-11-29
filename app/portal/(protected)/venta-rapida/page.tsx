@@ -27,7 +27,7 @@ export default async function VentaRapidaPage() {
       .where(sql`${puntosVenta.activo} = true and ${puntosVenta.tipo} = 'directa'`)
       .orderBy(puntosVenta.nombre),
     db
-      .select({ id: eventos.id, nombre: eventos.nombre })
+      .select({ id: eventos.id, nombre: eventos.nombre, fecha: eventos.fecha })
       .from(eventos)
       .orderBy(desc(eventos.fecha))
       .limit(10),
@@ -44,6 +44,10 @@ export default async function VentaRapidaPage() {
     }))
     .filter((p) => p.enBodega > 0);
 
+  // Si hay un evento con fecha de hoy, es el que viene elegido.
+  const hoy = new Date().toLocaleDateString("en-CA", { timeZone: "America/Mexico_City" });
+  const eventoHoy = evs.find((e) => e.fecha === hoy)?.id ?? "";
+
   return (
     <div className="flex flex-col gap-6">
       <div>
@@ -58,7 +62,12 @@ export default async function VentaRapidaPage() {
           Primero crea un punto de venta directo (por ejemplo &quot;Evento&quot;) en Ventas.
         </p>
       ) : (
-        <VentaRapidaForm productos={disponibles} puntos={puntos} eventos={evs} />
+        <VentaRapidaForm
+          productos={disponibles}
+          puntos={puntos}
+          eventos={evs.map((e) => ({ id: e.id, nombre: e.nombre }))}
+          eventoHoy={eventoHoy}
+        />
       )}
     </div>
   );

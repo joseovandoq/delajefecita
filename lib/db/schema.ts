@@ -242,7 +242,11 @@ export const puntosVenta = pgTable("puntos_venta", {
 export const clientes = pgTable("clientes", {
   id: uuid("id").defaultRandom().primaryKey(),
   nombre: text("nombre").notNull(),
-  contacto: text("contacto"), // telefono, redes sociales, etc.
+  // WhatsApp normalizado (solo dígitos con lada de país, ej. 525512345678;
+  // ver normalizarTelefono en lib/recibos.ts). Único cuando no es nulo
+  // (índice parcial clientes_telefono_key, creado con SQL a mano).
+  telefono: text("telefono"),
+  contacto: text("contacto"), // redes sociales u otro contacto
   notas: text("notas"),
   activo: boolean("activo").notNull().default(true),
   createdAt: timestamp("created_at", { withTimezone: true })

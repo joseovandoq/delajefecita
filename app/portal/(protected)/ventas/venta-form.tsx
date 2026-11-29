@@ -14,7 +14,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { registrarVenta } from "./actions";
+import { EnviarRecibo } from "@/components/enviar-recibo";
+import { registrarVenta, type VentaResult } from "./actions";
 
 type Lote = {
   id: string;
@@ -25,7 +26,6 @@ type Lote = {
 type PuntoVenta = { id: string; nombre: string; tipo: string };
 type Evento = { id: string; nombre: string; fecha: string };
 type Cliente = { id: string; nombre: string };
-type ActionResult = { error?: string } | undefined;
 
 export function VentaForm({
   lotes,
@@ -33,14 +33,17 @@ export function VentaForm({
   eventos,
   clientes,
   hoy,
+  eventoHoy,
 }: {
   lotes: Lote[];
   puntosVenta: PuntoVenta[];
   eventos: Evento[];
   clientes: Cliente[];
   hoy: string;
+  /** Evento con fecha de hoy: viene elegido por default. */
+  eventoHoy?: string;
 }) {
-  const [state, formAction] = useFormState<ActionResult, FormData>(
+  const [state, formAction] = useFormState<VentaResult, FormData>(
     registrarVenta,
     undefined
   );
@@ -121,8 +124,8 @@ export function VentaForm({
             </SelectContent>
           </Select>
           <p className="text-xs text-muted-foreground">
-            Si es alguien nuevo, agrégalo primero en la sección
-            &quot;Clientes&quot; de arriba.
+            Si es alguien nuevo, déjalo vacío: al mandarle el recibo por
+            WhatsApp se guarda solo en Clientes.
           </p>
         </div>
       )}
@@ -132,6 +135,7 @@ export function VentaForm({
           <Label htmlFor="eventoId-venta">¿Fue en un evento? (opcional)</Label>
           <Select
             name="eventoId"
+            defaultValue={eventoHoy}
             items={eventos.map((evento) => ({
               value: evento.id,
               label: `${evento.nombre} · ${format(new Date(evento.fecha), "d MMM yyyy", { locale: es })}`,
@@ -203,6 +207,19 @@ export function VentaForm({
       {state?.error && <p className="text-sm text-destructive">{state.error}</p>}
 
       <SubmitButton />
+
+      {state?.venta && (
+        <>
+          <p className="text-sm font-medium text-green-600">Venta registrada ✓</p>
+          <EnviarRecibo
+            ventaId={state.venta.id}
+            nombre={state.venta.cliente}
+            telefono={state.venta.telefono}
+            clienteGuardado={!!state.venta.cliente}
+            total={state.venta.total}
+          />
+        </>
+      )}
     </form>
   );
 }

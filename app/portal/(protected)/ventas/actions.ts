@@ -11,6 +11,13 @@ import { obtenerDisponibleEnConsignacion } from "./queries";
 
 type ActionResult = { error?: string } | undefined;
 
+export type VentaResult =
+  | {
+      error?: string;
+      venta?: { id: string; total: number; cliente: string | null; telefono: string | null };
+    }
+  | undefined;
+
 const puntoVentaSchema = z.object({
   nombre: z.string().min(1, "Falta el nombre"),
   tipo: z.enum(["directa", "consignacion"]),
@@ -47,45 +54,6 @@ export async function crearPuntoVenta(
 export async function borrarPuntoVenta(id: string) {
   await requireSocio();
   await db.delete(puntosVenta).where(eq(puntosVenta.id, id));
-  revalidatePath("/portal/ventas");
-}
-
-const clienteSchema = z.object({
-  nombre: z.string().min(1, "Falta el nombre"),
-  contacto: z.string().optional(),
-  notas: z.string().optional(),
-});
-
-export async function crearCliente(
-  _prevState: ActionResult,
-  formData: FormData
-): Promise<ActionResult> {
-  await requireSocio();
-  const parsed = clienteSchema.safeParse({
-    nombre: formData.get("nombre"),
-    contacto: formData.get("contacto") || "",
-    notas: formData.get("notas") || "",
-  });
-
-  if (!parsed.success) {
-    return { error: parsed.error.issues[0]?.message ?? "Datos inválidos" };
-  }
-
-  const data = parsed.data;
-
-  await db.insert(clientes).values({
-    nombre: data.nombre,
-    contacto: data.contacto || null,
-    notas: data.notas || null,
-  });
-
-  revalidatePath("/portal/ventas");
-  redirect("/portal/ventas");
-}
-
-export async function borrarCliente(id: string) {
-  await requireSocio();
-  await db.delete(clientes).where(eq(clientes.id, id));
   revalidatePath("/portal/ventas");
 }
 
@@ -175,9 +143,9 @@ const ventaSchema = z.object({
 });
 
 export async function registrarVenta(
-  _prevState: ActionResult,
+  _prevState: VentaResult,
   formData: FormData
-): Promise<ActionResult> {
+): Promise<VentaResult> {
   const socio = await requireSocio();
   const parsed = ventaSchema.safeParse({
     loteId: formData.get("loteId"),
@@ -241,8 +209,8 @@ export async function registrarVenta(
     }
   }
 
-  await db.transaction(async (tx) => {
-    await tx.insert(ventas).values({
+  const ventaId = await db.transaction(async (tx) => {
+    const [nueva] = await tx.insert(ventas).values({
       loteId,
       puntoVentaId,
       eventoId: eventoId || null,
@@ -253,7 +221,7 @@ export async function registrarVenta(
       fecha,
       notas: notas || null,
       responsableId: socio.id,
-    });
+    }).returning({ id: ventas.id });
 
     if (esDirecta) {
       await tx
@@ -264,10 +232,29 @@ export async function registrarVenta(
         })
         .where(eq(lotes.id, loteId));
     }
+
+    return nueva.id;
   });
+
+  const [cliente] = clienteId
+    ? await db
+        .select({ nombre: clientes.nombre, telefono: clientes.telefono, contacto: clientes.contacto })
+        .from(clientes)
+        .where(eq(clientes.id, clienteId))
+        .limit(1)
+    : [];
 
   revalidatePath("/portal/ventas");
   revalidatePath("/portal/lotes");
   revalidatePath("/portal/eventos");
   revalidatePath("/portal/resumen");
+
+  return {
+    venta: {
+      id: ventaId,
+      total: Math.round(cantidad * precioUnitario * 100) / 100,
+      cliente: cliente?.nombre ?? null,
+      telefono: cliente?.telefono ?? cliente?.contacto ?? null,
+    },
+  };
 }

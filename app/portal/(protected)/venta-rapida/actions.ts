@@ -7,7 +7,9 @@ import { requireSocio } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { lotes, puntosVenta, ventas } from "@/lib/db/schema";
 
-export type VentaRapidaResult = { error?: string; ok?: string } | undefined;
+export type VentaRapidaResult =
+  | { error?: string; ok?: string; venta?: { id: string; total: number } }
+  | undefined;
 
 const schema = z.object({
   productoId: z.string().uuid("Elige una salsa"),
@@ -57,6 +59,7 @@ export async function registrarVentaRapida(
   const precioUnitario = Math.round((total / cantidad) * 100) / 100;
   const fecha = new Date().toLocaleDateString("en-CA", { timeZone: "America/Mexico_City" });
 
+  let ventaId: string | undefined;
   try {
     await db.transaction(async (tx) => {
       const disponibles = await tx
@@ -75,7 +78,7 @@ export async function registrarVentaRapida(
       for (const lote of disponibles) {
         if (faltan <= 0) break;
         const toma = Math.min(faltan, Number(lote.disponible));
-        await tx.insert(ventas).values({
+        const [nueva] = await tx.insert(ventas).values({
           loteId: lote.id,
           puntoVentaId,
           eventoId: eventoId || null,
@@ -84,7 +87,8 @@ export async function registrarVentaRapida(
           metodoPago,
           fecha,
           responsableId: socio.id,
-        });
+        }).returning({ id: ventas.id });
+        ventaId ??= nueva.id;
         await tx
           .update(lotes)
           .set({
@@ -103,5 +107,8 @@ export async function registrarVentaRapida(
   revalidatePath("/portal/ventas");
   revalidatePath("/portal/lotes");
   revalidatePath("/portal/resumen");
-  return { ok: `Venta registrada: ${cantidad} × ${total.toLocaleString("es-MX", { style: "currency", currency: "MXN" })}` };
+  return {
+    venta: ventaId ? { id: ventaId, total } : undefined,
+    ok: `Venta registrada: ${cantidad} × ${total.toLocaleString("es-MX", { style: "currency", currency: "MXN" })}`,
+  };
 }

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useFormState, useFormStatus } from "react-dom";
 import { Button } from "@/components/ui/button";
+import { EnviarRecibo } from "@/components/enviar-recibo";
 import { totalPorCantidad } from "@/lib/precios";
 import { registrarVentaRapida, type VentaRapidaResult } from "./actions";
 
@@ -44,10 +45,13 @@ export function VentaRapidaForm({
   productos,
   puntos,
   eventos,
+  eventoHoy = "",
 }: {
   productos: Producto[];
   puntos: Opcion[];
   eventos: Opcion[];
+  /** Evento con fecha de hoy: viene elegido por default. */
+  eventoHoy?: string;
 }) {
   const [state, formAction] = useFormState<VentaRapidaResult, FormData>(
     registrarVentaRapida,
@@ -59,7 +63,7 @@ export function VentaRapidaForm({
   const [totalEditado, setTotalEditado] = useState(false);
   const [metodo, setMetodo] = useState<string>("efectivo");
   const [puntoId, setPuntoId] = useState(puntos[0]?.id ?? "");
-  const [eventoId, setEventoId] = useState("");
+  const [eventoId, setEventoId] = useState(eventoHoy);
 
   const producto = productos.find((p) => p.id === productoId);
 
@@ -68,9 +72,10 @@ export function VentaRapidaForm({
     if (punto && puntos.some((p) => p.id === punto)) setPuntoId(punto);
     const metodoGuardado = leer("vr-metodo");
     if (metodoGuardado) setMetodo(metodoGuardado);
+    // El evento de hoy le gana a la última elección guardada.
     const evento = leer("vr-evento");
-    if (evento && eventos.some((e) => e.id === evento)) setEventoId(evento);
-  }, [puntos, eventos]);
+    if (!eventoHoy && evento && eventos.some((e) => e.id === evento)) setEventoId(evento);
+  }, [puntos, eventos, eventoHoy]);
 
   // Precio automatico por cantidad, salvo que ya lo hayan editado a mano.
   useEffect(() => {
@@ -251,6 +256,8 @@ export function VentaRapidaForm({
       {state?.ok && <p className="text-sm font-medium text-green-600">{state.ok}</p>}
 
       <SubmitButton />
+
+      {state?.venta && <EnviarRecibo ventaId={state.venta.id} total={state.venta.total} />}
     </form>
   );
 }

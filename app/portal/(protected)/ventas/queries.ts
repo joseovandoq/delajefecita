@@ -72,10 +72,6 @@ export async function listarEventosParaSelect() {
     .limit(50);
 }
 
-export async function listarClientes() {
-  return db.select().from(clientes).orderBy(clientes.nombre);
-}
-
 export async function listarClientesActivos() {
   return db
     .select({ id: clientes.id, nombre: clientes.nombre })
@@ -95,7 +91,7 @@ export async function listarVentas() {
       notas: ventas.notas,
       producto: { nombre: productos.nombre },
       puntoVenta: { nombre: puntosVenta.nombre, tipo: puntosVenta.tipo },
-      cliente: { nombre: clientes.nombre },
+      cliente: { nombre: clientes.nombre, telefono: clientes.telefono, contacto: clientes.contacto },
       responsable: { nombre: socios.nombre },
     })
     .from(ventas)

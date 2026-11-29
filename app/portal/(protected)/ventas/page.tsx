@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
 import {
@@ -13,8 +14,7 @@ import { PuntoVentaForm } from "./punto-venta-form";
 import { BorrarPuntoVentaButton } from "./borrar-punto-venta-button";
 import { EntregaForm } from "./entrega-form";
 import { VentaForm } from "./venta-form";
-import { ClienteForm } from "./cliente-form";
-import { BorrarClienteButton } from "./borrar-cliente-button";
+import { BotonReciboWhatsApp } from "@/components/enviar-recibo";
 import {
   listarPuntosVenta,
   listarLotesConStock,
@@ -22,7 +22,6 @@ import {
   listarVentas,
   listarExistenciaEnConsignacion,
   listarEventosParaSelect,
-  listarClientes,
   listarClientesActivos,
 } from "./queries";
 
@@ -38,7 +37,6 @@ export default async function VentasPage() {
     ventas,
     existenciaConsignacion,
     eventos,
-    clientes,
     clientesActivos,
   ] = await Promise.all([
     listarPuntosVenta(),
@@ -47,7 +45,6 @@ export default async function VentasPage() {
     listarVentas(),
     listarExistenciaEnConsignacion(),
     listarEventosParaSelect(),
-    listarClientes(),
     listarClientesActivos(),
   ]);
 
@@ -58,7 +55,8 @@ export default async function VentasPage() {
     (acc, v) => acc + Number(v.cantidad) * Number(v.precioUnitario),
     0
   );
-  const hoy = format(new Date(), "yyyy-MM-dd");
+  const hoy = new Date().toLocaleDateString("en-CA", { timeZone: "America/Mexico_City" });
+  const eventoHoy = eventos.find((e) => e.fecha === hoy)?.id;
 
   return (
     <div className="flex flex-col gap-10">
@@ -120,42 +118,14 @@ export default async function VentasPage() {
         </div>
       )}
 
-      <div>
-        <h2 className="mb-4 text-xl font-semibold">Clientes</h2>
-        <p className="mb-4 text-sm text-muted-foreground">
-          Personas reales a las que les vendes (amigos, conocidos,
-          recurrentes), para poder darles seguimiento después.
-        </p>
-        <div className="mb-6 max-w-lg">
-          <ClienteForm />
-        </div>
-        {clientes.length === 0 ? (
-          <p className="text-muted-foreground">Todavía no hay clientes.</p>
-        ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Nombre</TableHead>
-                <TableHead>Contacto</TableHead>
-                <TableHead>Notas</TableHead>
-                <TableHead className="text-right">Acciones</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {clientes.map((c) => (
-                <TableRow key={c.id}>
-                  <TableCell className="font-medium">{c.nombre}</TableCell>
-                  <TableCell>{c.contacto ?? "—"}</TableCell>
-                  <TableCell className="max-w-xs truncate">{c.notas ?? "—"}</TableCell>
-                  <TableCell className="text-right">
-                    <BorrarClienteButton id={c.id} />
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        )}
-      </div>
+      <p className="text-sm text-muted-foreground">
+        Los clientes (personas a las que les vendes, con su WhatsApp) ahora
+        están en{" "}
+        <Link href="/portal/clientes" className="font-medium text-foreground underline">
+          Clientes
+        </Link>
+        .
+      </p>
 
       <div className="max-w-lg">
         <h2 className="mb-4 text-xl font-semibold">Registrar venta</h2>
@@ -165,6 +135,7 @@ export default async function VentasPage() {
           eventos={eventos}
           clientes={clientesActivos}
           hoy={hoy}
+          eventoHoy={eventoHoy}
         />
       </div>
 
@@ -227,6 +198,7 @@ export default async function VentasPage() {
                 <TableHead>Total</TableHead>
                 <TableHead>Pago</TableHead>
                 <TableHead>Responsable</TableHead>
+                <TableHead className="text-right">Recibo</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -252,6 +224,13 @@ export default async function VentasPage() {
                   </TableCell>
                   <TableCell className="capitalize">{v.metodoPago ?? "—"}</TableCell>
                   <TableCell>{v.responsable?.nombre ?? "—"}</TableCell>
+                  <TableCell className="text-right">
+                    <BotonReciboWhatsApp
+                      ventaId={v.id}
+                      nombre={v.cliente?.nombre}
+                      contacto={v.cliente?.telefono ?? v.cliente?.contacto}
+                    />
+                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>
