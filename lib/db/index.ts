@@ -2,7 +2,14 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import * as schema from "./schema";
 
-const connectionString = process.env.DATABASE_URL;
+// Un preview de Vercel puede no tener DATABASE_URL, para que una rama en prueba
+// no toque la base real: compila igual, pero sus páginas con datos no cargan.
+// En producción y en local la variable sigue siendo obligatoria.
+const connectionString =
+  process.env.DATABASE_URL ||
+  (process.env.VERCEL_ENV === "preview"
+    ? "postgres://preview@127.0.0.1:1/sin-base"
+    : undefined);
 
 if (!connectionString) {
   throw new Error("Falta la variable de entorno DATABASE_URL");
