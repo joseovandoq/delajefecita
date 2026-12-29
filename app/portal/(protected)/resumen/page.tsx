@@ -54,7 +54,7 @@ export default async function ResumenPage() {
           <Tarjeta
             titulo="Costo de producción"
             valor={`-${mxn(r.costoProduccion)}`}
-            detalle={`Insumos ${mxn(r.costoInsumosVendidos)} · fijos ${mxn(r.costosFijosTotal)} · otros ${mxn(r.gastosProduccion)}`}
+            detalle={`Insumos ${mxn(r.costoInsumosVendidos)} · mermas ${mxn(r.costoMermas)} · fijos ${mxn(r.costosFijosTotal)} · otros ${mxn(r.gastosProduccion)}`}
           />
           <Tarjeta
             titulo="Gastos variables"
@@ -81,7 +81,7 @@ export default async function ResumenPage() {
           />
         </div>
         <p className="mt-3 text-xs text-muted-foreground">
-          La utilidad usa el costo de insumos de lo que ya se vendió; lo comprado y sin usar cuenta como inventario.
+          La utilidad resta el costo de insumos de lo vendido y de las mermas; lo comprado y sin usar cuenta como inventario.
         </p>
       </section>
 
@@ -164,6 +164,7 @@ export default async function ResumenPage() {
               <TableHead className="text-right">Vendidas</TableHead>
               <TableHead className="text-right">En bodega</TableHead>
               <TableHead className="text-right">Consignación</TableHead>
+              <TableHead className="text-right">Mermas</TableHead>
               <TableHead className="text-right">Costo insumos</TableHead>
             </TableRow>
           </TableHeader>
@@ -177,6 +178,7 @@ export default async function ResumenPage() {
                 <TableCell className="text-right">{l.vendidas}</TableCell>
                 <TableCell className="text-right">{l.disponible}</TableCell>
                 <TableCell className="text-right">{l.enConsignacion}</TableCell>
+                <TableCell className="text-right">{l.mermas}</TableCell>
                 <TableCell className="text-right">{mxn(l.costo)}</TableCell>
               </TableRow>
             ))}

@@ -42,3 +42,18 @@ export const TIPO_EMPAQUE_VALUES = TIPOS_EMPAQUE.map((t) => t.value) as [
   TipoEmpaque,
   ...TipoEmpaque[],
 ];
+
+/** Por qué salió un frasco sin venderse (tabla `mermas`). */
+export const MOTIVOS_MERMA = [
+  { value: "rotura", label: "Se rompió" },
+  { value: "caducidad", label: "Caducó o se echó a perder" },
+  { value: "regalo", label: "Regalo o muestra" },
+  { value: "consumo", label: "Consumo propio" },
+  { value: "otro", label: "Otro" },
+] as const;
+
+export type MotivoMerma = (typeof MOTIVOS_MERMA)[number]["value"];
+export const MOTIVO_MERMA_VALUES = MOTIVOS_MERMA.map((m) => m.value) as [
+  MotivoMerma,
+  ...MotivoMerma[],
+];

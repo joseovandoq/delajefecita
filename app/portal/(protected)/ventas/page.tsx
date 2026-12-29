@@ -10,6 +10,10 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
+import { BorrarButton } from "@/components/borrar-button";
+import { buttonVariants } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import { borrarEntrega, borrarVenta } from "./actions";
 import { PuntoVentaForm } from "./punto-venta-form";
 import { BorrarPuntoVentaButton } from "./borrar-punto-venta-button";
 import { EntregaForm } from "./entrega-form";
@@ -20,6 +24,7 @@ import {
   listarLotesConStock,
   listarLotesParaVenta,
   listarVentas,
+  listarEntregas,
   listarExistenciaEnConsignacion,
   listarEventosParaSelect,
   listarClientesActivos,
@@ -47,6 +52,8 @@ export default async function VentasPage() {
     listarEventosParaSelect(),
     listarClientesActivos(),
   ]);
+  // Aparte, para no pasar de las consultas simultáneas que aguanta el pooler.
+  const entregas = await listarEntregas();
 
   const puntosVentaConsignacion = puntosVenta.filter(
     (p) => p.tipo === "consignacion" && p.activo
@@ -176,6 +183,53 @@ export default async function VentasPage() {
         </div>
       )}
 
+      {entregas.length > 0 && (
+        <div>
+          <h2 className="mb-4 text-xl font-semibold">Historial de entregas</h2>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Fecha</TableHead>
+                <TableHead>Punto de venta</TableHead>
+                <TableHead>Producto</TableHead>
+                <TableHead>Lote</TableHead>
+                <TableHead>Cantidad</TableHead>
+                <TableHead>Notas</TableHead>
+                <TableHead className="text-right">Acciones</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {entregas.map((e) => (
+                <TableRow key={e.id}>
+                  <TableCell>{format(new Date(e.fecha), "d MMM yyyy", { locale: es })}</TableCell>
+                  <TableCell className="font-medium">{e.puntoVenta?.nombre ?? "—"}</TableCell>
+                  <TableCell>{e.producto?.nombre ?? "—"}</TableCell>
+                  <TableCell>
+                    {format(new Date(e.fechaProduccion), "d MMM yyyy", { locale: es })}
+                  </TableCell>
+                  <TableCell>{e.cantidad}</TableCell>
+                  <TableCell className="max-w-xs truncate">{e.notas ?? "—"}</TableCell>
+                  <TableCell>
+                    <div className="flex justify-end gap-2">
+                      <Link
+                        href={`/portal/ventas/entregas/${e.id}`}
+                        className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+                      >
+                        Corregir
+                      </Link>
+                      <BorrarButton
+                        action={borrarEntrega.bind(null, e.id)}
+                        mensaje="¿Borrar esta entrega? Los frascos regresan a bodega."
+                      />
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+
       <div>
         <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
           <h2 className="text-xl font-semibold">Historial de ventas</h2>
@@ -199,6 +253,7 @@ export default async function VentasPage() {
                 <TableHead>Pago</TableHead>
                 <TableHead>Responsable</TableHead>
                 <TableHead className="text-right">Recibo</TableHead>
+                <TableHead className="text-right">Acciones</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -230,6 +285,24 @@ export default async function VentasPage() {
                       nombre={v.cliente?.nombre}
                       contacto={v.cliente?.telefono ?? v.cliente?.contacto}
                     />
+                  </TableCell>
+                  <TableCell>
+                    <div className="flex justify-end gap-2">
+                      <Link
+                        href={`/portal/ventas/${v.id}`}
+                        className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+                      >
+                        Corregir
+                      </Link>
+                      <BorrarButton
+                        action={borrarVenta.bind(null, v.id)}
+                        mensaje={
+                          v.puntoVenta?.tipo === "consignacion"
+                            ? "¿Borrar esta venta? Los frascos vuelven a contar como entregados sin vender."
+                            : "¿Borrar esta venta? Los frascos regresan a bodega."
+                        }
+                      />
+                    </div>
                   </TableCell>
                 </TableRow>
               ))}

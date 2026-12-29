@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { asc, desc, eq, isNotNull, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import {
   puntosVenta,
@@ -10,6 +10,7 @@ import {
   socios,
   eventos,
   clientes,
+  mermas,
 } from "@/lib/db/schema";
 
 export async function listarPuntosVenta() {
@@ -104,7 +105,7 @@ export async function listarVentas() {
 }
 
 /**
- * Cuánto hay entregado (y no reportado como vendido todavía) por cada
+ * Cuánto hay entregado (y no reportado como vendido o perdido todavía) por cada
  * punto de venta de consignación + lote. Es lo que hay que revisar
  * cuando vas a cobrar o a reponer.
  */
@@ -127,14 +128,28 @@ export async function listarExistenciaEnConsignacion() {
     .from(ventas)
     .groupBy(ventas.puntoVentaId, ventas.loteId);
 
+  const perdido = await db
+    .select({
+      puntoVentaId: mermas.puntoVentaId,
+      loteId: mermas.loteId,
+      total: sql<string>`sum(${mermas.cantidad})`,
+    })
+    .from(mermas)
+    .where(isNotNull(mermas.puntoVentaId))
+    .groupBy(mermas.puntoVentaId, mermas.loteId);
+
   const vendidoMap = new Map(
     vendido.map((v) => [`${v.puntoVentaId}:${v.loteId}`, Number(v.total)])
+  );
+  const perdidoMap = new Map(
+    perdido.map((m) => [`${m.puntoVentaId}:${m.loteId}`, Number(m.total)])
   );
 
   const filas = entregado
     .map((e) => {
       const key = `${e.puntoVentaId}:${e.loteId}`;
-      const disponible = Number(e.total) - (vendidoMap.get(key) ?? 0);
+      const disponible = 
+        Number(e.total) - (vendidoMap.get(key) ?? 0) - (perdidoMap.get(key) ?? 0);
       return { puntoVentaId: e.puntoVentaId, loteId: e.loteId, disponible };
     })
     .filter((f) => f.disponible > 0);
@@ -158,34 +173,74 @@ export async function listarExistenciaEnConsignacion() {
   const lotePorId = new Map(lotesInfo.map((l) => [l.id, l]));
 
   return filas.map((f) => ({
+    puntoVentaId: f.puntoVentaId,
+    loteId: f.loteId,
     puntoVentaNombre: puntoPorId.get(f.puntoVentaId) ?? "—",
     lote: lotePorId.get(f.loteId),
     disponible: f.disponible,
   }));
 }
 
-/**
- * Cuánto se le ha entregado a un lote+puntoVenta y cuánto de eso ya se
- * reportó vendido, para validar que no se reporte más de lo entregado.
- */
-export async function obtenerDisponibleEnConsignacion(
-  loteId: string,
-  puntoVentaId: string
-) {
-  const [entregadoRow] = await db
-    .select({ total: sql<string>`coalesce(sum(${entregasConsignacion.cantidad}), 0)` })
+/** Historial de entregas, para poder corregirlas o borrarlas. */
+export async function listarEntregas() {
+  return db
+    .select({
+      id: entregasConsignacion.id,
+      cantidad: entregasConsignacion.cantidad,
+      fecha: entregasConsignacion.fecha,
+      notas: entregasConsignacion.notas,
+      fechaProduccion: lotes.fechaProduccion,
+      producto: { nombre: productos.nombre },
+      puntoVenta: { nombre: puntosVenta.nombre },
+    })
     .from(entregasConsignacion)
-    .where(
-      and(
-        eq(entregasConsignacion.loteId, loteId),
-        eq(entregasConsignacion.puntoVentaId, puntoVentaId)
-      )
-    );
+    .innerJoin(lotes, eq(entregasConsignacion.loteId, lotes.id))
+    .leftJoin(productos, eq(lotes.productoId, productos.id))
+    .leftJoin(puntosVenta, eq(entregasConsignacion.puntoVentaId, puntosVenta.id))
+    .orderBy(desc(entregasConsignacion.fecha), desc(entregasConsignacion.createdAt));
+}
 
-  const [vendidoRow] = await db
-    .select({ total: sql<string>`coalesce(sum(${ventas.cantidad}), 0)` })
+const esUuid = (id: string) =>
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+
+export async function obtenerVenta(id: string) {
+  if (!esUuid(id)) return undefined;
+  const [venta] = await db
+    .select({
+      cantidad: ventas.cantidad,
+      precioUnitario: ventas.precioUnitario,
+      metodoPago: ventas.metodoPago,
+      fecha: ventas.fecha,
+      notas: ventas.notas,
+      producto: { nombre: productos.nombre },
+      puntoVenta: { nombre: puntosVenta.nombre },
+      cliente: { id: clientes.id, nombre: clientes.nombre },
+    })
     .from(ventas)
-    .where(and(eq(ventas.loteId, loteId), eq(ventas.puntoVentaId, puntoVentaId)));
+    .leftJoin(lotes, eq(ventas.loteId, lotes.id))
+    .leftJoin(productos, eq(lotes.productoId, productos.id))
+    .leftJoin(puntosVenta, eq(ventas.puntoVentaId, puntosVenta.id))
+    .leftJoin(clientes, eq(ventas.clienteId, clientes.id))
+    .where(eq(ventas.id, id))
+    .limit(1);
+  return venta;
+}
 
-  return Number(entregadoRow?.total ?? 0) - Number(vendidoRow?.total ?? 0);
+export async function obtenerEntrega(id: string) {
+  if (!esUuid(id)) return undefined;
+  const [entrega] = await db
+    .select({
+      cantidad: entregasConsignacion.cantidad,
+      fecha: entregasConsignacion.fecha,
+      notas: entregasConsignacion.notas,
+      producto: { nombre: productos.nombre },
+      puntoVenta: { nombre: puntosVenta.nombre },
+    })
+    .from(entregasConsignacion)
+    .leftJoin(lotes, eq(entregasConsignacion.loteId, lotes.id))
+    .leftJoin(productos, eq(lotes.productoId, productos.id))
+    .leftJoin(puntosVenta, eq(entregasConsignacion.puntoVentaId, puntosVenta.id))
+    .where(eq(entregasConsignacion.id, id))
+    .limit(1);
+  return entrega;
 }

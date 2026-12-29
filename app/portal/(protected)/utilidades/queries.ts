@@ -9,6 +9,7 @@ import {
   costosFijos,
   costosEvento,
   gastos,
+  mermas,
 } from "@/lib/db/schema";
 
 export async function listarCategoriasReparto() {
@@ -16,7 +17,8 @@ export async function listarCategoriasReparto() {
 }
 
 /**
- * Utilidad = ingreso por ventas - costo de insumos de lo vendido -
+ * Utilidad = ingreso por ventas - costo de insumos de lo vendido y de
+ * las mermas -
  * costos fijos - costos de eventos. Es un calculo de todo el
  * historial (no por mes todavia); el costo de insumos por lote es el
  * mismo que usa el modulo de costos (cantidad x costoUnitario
@@ -45,7 +47,7 @@ export async function calcularUtilidad() {
     db.select({ id: lotes.id, cantidad: lotes.cantidad }).from(lotes),
     db.select({ loteId: ventas.loteId, cantidad: ventas.cantidad }).from(ventas),
   ]);
-  const [[costosFijosRow], [costosEventosRow], gastosPorTipo] = await Promise.all([
+  const [[costosFijosRow], [costosEventosRow], gastosPorTipo, mermasRows] = await Promise.all([
     db
       .select({ total: sql<string>`coalesce(sum(${costosFijos.monto}), 0)` })
       .from(costosFijos),
@@ -59,6 +61,10 @@ export async function calcularUtilidad() {
       })
       .from(gastos)
       .groupBy(gastos.tipo),
+    db
+      .select({ loteId: mermas.loteId, total: sql<string>`sum(${mermas.cantidad})` })
+      .from(mermas)
+      .groupBy(mermas.loteId),
   ]);
 
   const ingresoTotal = Number(ingresoRow?.total ?? 0);
@@ -77,6 +83,12 @@ export async function calcularUtilidad() {
     0
   );
 
+  const mermasPorLoteId = new Map(mermasRows.map((m) => [m.loteId, Number(m.total)]));
+  const costoMermas = mermasRows.reduce(
+    (acc, m) => acc + Number(m.total) * (costoUnitarioPorLoteId.get(m.loteId) ?? 0),
+    0
+  );
+
   const costosFijosTotal = Number(costosFijosRow?.total ?? 0);
   const costosEventosTotal = Number(costosEventosRow?.total ?? 0);
   const gastosProduccion = Number(
@@ -86,15 +98,18 @@ export async function calcularUtilidad() {
     gastosPorTipo.find((g) => g.tipo === "variable")?.total ?? 0
   );
 
-  // Costo de produccion: insumos de lo vendido + gas/luz/agua + gastos
+  // Costo de produccion: insumos de lo vendido + insumos de mermas + gas/luz/agua + gastos
   // marcados "produccion". Gastos variables: eventos + promo/marketing/web.
-  const costoProduccion = costoInsumosVendidos + costosFijosTotal + gastosProduccion;
+  const costoProduccion =
+    costoInsumosVendidos + costoMermas + costosFijosTotal + gastosProduccion;
   const gastosVariablesTotal = costosEventosTotal + gastosVariables;
   const utilidad = ingresoTotal - costoProduccion - gastosVariablesTotal;
 
   return {
     ingresoTotal,
     costoInsumosVendidos,
+    costoMermas,
+    mermasPorLoteId,
     costosFijosTotal,
     costosEventosTotal,
     gastosProduccion,

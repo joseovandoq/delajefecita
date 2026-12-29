@@ -50,6 +50,11 @@ port 6543) — see `.env.example`.
   `Promise.all`: beyond the pool size they hang against the Supabase pooler.
   `db:push` currently crashes in drizzle-kit (CHECK-constraint introspection);
   apply additive schema changes with idempotent SQL instead.
+- **Stock movements**: correcting/deleting sales and consignment deliveries, and
+  `mermas` (jars lost or given away), go through `lib/existencias.ts` inside a
+  transaction with the batch row locked. Don't change `cantidadDisponible` by hand.
+- **SQL changes**: additive scripts live in `lib/db/sql/`; run them in Supabase
+  before deploying the code that needs them.
 - **Module pattern**: each business module lives under
   `app/portal/(protected)/<modulo>/` and follows the layout used by `lotes/`
   (the only fully implemented module — use it as the reference):

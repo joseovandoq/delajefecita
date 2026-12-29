@@ -384,3 +384,26 @@ export const gastos = pgTable("gastos", {
     .notNull()
     .defaultNow(),
 });
+
+/**
+ * Frascos que salieron sin venderse: rotos, caducados, regalados, etc.
+ * Sin `puntoVentaId` salieron de bodega (baja `cantidadDisponible` del
+ * lote); con `puntoVentaId` se perdieron en ese punto de consignación
+ * (baja lo que queda allá, la bodega ya había bajado con la entrega).
+ * La tabla se crea con lib/db/sql/2026-12-28-mermas.sql.
+ */
+export const mermas = pgTable("mermas", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  loteId: uuid("lote_id")
+    .notNull()
+    .references(() => lotes.id, { onDelete: "cascade" }),
+  puntoVentaId: uuid("punto_venta_id").references(() => puntosVenta.id),
+  cantidad: numeric("cantidad", { precision: 10, scale: 2 }).notNull(),
+  motivo: text("motivo").notNull(), // ver MOTIVOS_MERMA en lib/constants.ts
+  fecha: date("fecha").notNull(),
+  notas: text("notas"),
+  responsableId: uuid("responsable_id").references(() => socios.id),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+}).enableRLS();
