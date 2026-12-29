@@ -27,12 +27,18 @@ export default async function LotesPage() {
             Cuándo y cuánta salsa se hizo, caducidad y ubicación.
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Link
             href="/portal/lotes/recetas"
             className={cn(buttonVariants({ variant: "outline" }))}
           >
             Recetas
+          </Link>
+          <Link
+            href="/portal/lotes/mermas"
+            className={cn(buttonVariants({ variant: "outline" }))}
+          >
+            Mermas
           </Link>
           <Link href="/portal/lotes/nuevo" className={cn(buttonVariants())}>
             Registrar lote

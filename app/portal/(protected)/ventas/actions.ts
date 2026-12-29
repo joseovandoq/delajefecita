@@ -7,7 +7,15 @@ import { z } from "zod";
 import { requireSocio } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { puntosVenta, lotes, entregasConsignacion, ventas, clientes } from "@/lib/db/schema";
-import { obtenerDisponibleEnConsignacion } from "./queries";
+import {
+  corregirEntrega,
+  corregirVenta,
+  disponibleEnConsignacion,
+  eliminarEntrega,
+  eliminarVenta,
+  ErrorExistencia,
+  type Tx,
+} from "@/lib/existencias";
 
 type ActionResult = { error?: string } | undefined;
 
@@ -201,7 +209,7 @@ export async function registrarVenta(
       return { error: "No hay suficiente existencia disponible en ese lote" };
     }
   } else {
-    const disponible = await obtenerDisponibleEnConsignacion(loteId, puntoVentaId);
+    const disponible = await disponibleEnConsignacion(db, loteId, puntoVentaId);
     if (cantidad > disponible) {
       return {
         error: `Solo hay ${disponible} entregado sin vender de ese lote en ese punto de venta`,
@@ -257,4 +265,82 @@ export async function registrarVenta(
       telefono: cliente?.telefono ?? cliente?.contacto ?? null,
     },
   };
+}
+
+const correccionVentaSchema = ventaSchema.omit({ loteId: true, puntoVentaId: true, eventoId: true });
+const correccionEntregaSchema = entregaSchema.omit({ loteId: true, puntoVentaId: true });
+
+/** Corre una corrección; un error de existencia regresa como mensaje. */
+async function corregir(fn: (tx: Tx) => Promise<void>): Promise<ActionResult> {
+  try {
+    await db.transaction(fn);
+  } catch (e) {
+    if (e instanceof ErrorExistencia) return { error: e.message };
+    throw e;
+  }
+  for (const ruta of ["ventas", "venta-rapida", "lotes", "eventos", "clientes", "resumen", "utilidades"]) {
+    revalidatePath(`/portal/${ruta}`);
+  }
+}
+
+export async function actualizarVenta(
+  id: string,
+  _prevState: ActionResult,
+  formData: FormData
+): Promise<ActionResult> {
+  await requireSocio();
+  const parsed = correccionVentaSchema.safeParse({
+    clienteId: formData.get("clienteId") || "",
+    cantidad: formData.get("cantidad"),
+    precioUnitario: formData.get("precioUnitario"),
+    metodoPago: formData.get("metodoPago") || "",
+    fecha: formData.get("fecha"),
+    notas: formData.get("notas") || "",
+  });
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Datos inválidos" };
+  }
+  const { clienteId, metodoPago, notas, ...datos } = parsed.data;
+
+  const res = await corregir((tx) =>
+    corregirVenta(tx, id, {
+      ...datos,
+      clienteId: clienteId || null,
+      metodoPago: metodoPago || null,
+      notas: notas || null,
+    })
+  );
+  if (res?.error) return res;
+  redirect("/portal/ventas");
+}
+
+export async function borrarVenta(id: string): Promise<ActionResult> {
+  await requireSocio();
+  return corregir((tx) => eliminarVenta(tx, id));
+}
+
+export async function actualizarEntrega(
+  id: string,
+  _prevState: ActionResult,
+  formData: FormData
+): Promise<ActionResult> {
+  await requireSocio();
+  const parsed = correccionEntregaSchema.safeParse({
+    cantidad: formData.get("cantidad"),
+    fecha: formData.get("fecha"),
+    notas: formData.get("notas") || "",
+  });
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Datos inválidos" };
+  }
+  const { notas, ...datos } = parsed.data;
+
+  const res = await corregir((tx) => corregirEntrega(tx, id, { ...datos, notas: notas || null }));
+  if (res?.error) return res;
+  redirect("/portal/ventas");
+}
+
+export async function borrarEntrega(id: string): Promise<ActionResult> {
+  await requireSocio();
+  return corregir((tx) => eliminarEntrega(tx, id));
 }

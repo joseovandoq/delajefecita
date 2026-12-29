@@ -161,11 +161,12 @@ export async function obtenerResumen() {
     })
     .filter((s) => s.total > 0 || s.unidadesProducidas > 0 || s.ventasHechas > 0);
 
-  // Por lote: producidas / bodega / vendidas / en consignacion.
+  // Por lote: producidas / bodega / vendidas / mermas / en consignacion.
   const detalleLotes = lotesRows.map((l) => {
     const v = vendidoPorLote.find((x) => x.loteId === l.id);
     const vendidas = num(v?.total);
     const costo = num(costoPorLote.find((x) => x.loteId === l.id)?.costo);
+    const mermas = u.mermasPorLoteId.get(l.id) ?? 0;
     const producidas = num(l.cantidad);
     const disponible = num(l.disponible);
     return {
@@ -173,7 +174,8 @@ export async function obtenerResumen() {
       producidas,
       disponible,
       vendidas,
-      enConsignacion: Math.max(producidas - disponible - vendidas, 0),
+      mermas,
+      enConsignacion: Math.max(producidas - disponible - vendidas - mermas, 0),
       ingreso: num(v?.ingreso),
       costo,
     };

@@ -52,9 +52,9 @@ export default async function UtilidadesPage() {
             </p>
           </div>
           <div className="rounded-lg border p-4">
-            <p className="text-sm text-muted-foreground">Costos fijos y de producción</p>
+            <p className="text-sm text-muted-foreground">Costos fijos, de producción y mermas</p>
             <p className="text-xl font-semibold">
-              -{formatoMoneda(resumen.costosFijosTotal + resumen.gastosProduccion)}
+              -{formatoMoneda(resumen.costosFijosTotal + resumen.gastosProduccion + resumen.costoMermas)}
             </p>
           </div>
           <div className="rounded-lg border p-4">
